@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Wiki Trail View MVP</title>
+    <link rel="stylesheet" href="/vendor/maplibre-gl/dist/maplibre-gl.css" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="page">
+      <header class="hero panel">
+        <div>
+          <p class="eyebrow">Internal Beta</p>
+          <h1>Wiki Trail View</h1>
+          <p class="lead">
+            보행길과 산길을 위한 위키형 파노라마 지도입니다. 노드 생성, 위치 보정, 업로드,
+            대표뷰 추천, AI 보조, 중복 후보 검토, 관리자 병합까지 한 화면에서 테스트할 수 있습니다.
+          </p>
+        </div>
+        <div class="hero-meta">
+          <span class="badge">MapLibre</span>
+          <span class="badge">Uploads</span>
+          <span class="badge">AI + Admin Merge</span>
+        </div>
+      </header>
+
+      <div id="fatalErrorBanner" class="fatal-error" hidden></div>
+      <div id="bootstrapWarningBanner" class="fatal-error" hidden></div>
+
+      <section class="layout">
+        <section class="panel map-panel">
+          <div class="panel-head">
+            <h2>지도 / 노드</h2>
+            <div class="inline-actions">
+              <button id="reloadButton" type="button">새로고침</button>
+            </div>
+          </div>
+          <p id="mapStatusLine" class="status-line status-subtle">?? ??</p>
+          <div id="mapCanvas" class="map-canvas"></div>
+          <p class="panel-note">
+            지도 빈 영역을 누르면 새 노드 초안을 만들 수 있습니다. 기존 노드를 선택하면 우측 패널에서
+            위치, 태그, 기여 목록, AI 제안, 병합 제안을 확인할 수 있습니다.
+          </p>
+        </section>
+
+        <aside class="panel detail-panel">
+          <div class="panel-head">
+            <h2>노드 상세 / 편집</h2>
+            <span id="statusPill" class="pill">loading</span>
+          </div>
+
+          <section class="editor-card">
+            <div class="section-head">
+              <h3>새 노드 만들기</h3>
+              <span id="draftCoords" class="mini-text">지도 클릭 대기</span>
+            </div>
+            <form id="createNodeForm" class="stack-form">
+              <label class="field">
+                <span>노드 제목</span>
+                <input id="createTitleInput" type="text" placeholder="예: 북쪽 갈림길" required />
+              </label>
+              <label class="field">
+                <span>설명</span>
+                <input id="createDescriptionInput" type="text" placeholder="예: 오르막 시작 지점, 계단 후 우측 진행" />
+              </label>
+              <div class="field-grid">
+                <label class="field"><span>위도</span><input id="createLatInput" type="number" step="any" required /></label>
+                <label class="field"><span>경도</span><input id="createLngInput" type="number" step="any" required /></label>
+              </div>
+              <div class="field-grid">
+                <label class="field"><span>기본 방향 힌트</span><input id="createHeadingInput" type="number" step="any" placeholder="예: 135" /></label>
+                <label class="field"><span>태그</span><input id="createTagsInput" type="text" placeholder="trail, fork, uphill" /></label>
+              </div>
+              <div class="actions">
+                <button id="createNodeButton" type="submit">노드 생성</button>
+              </div>
+            </form>
+            <p id="createNodeStatus" class="status-line">새 노드 대기</p>
+          </section>
+
+          <div id="nodeEmpty" class="empty-state">
+            왼쪽 지도에서 기존 노드를 선택하거나, 빈 영역을 눌러 새 노드 초안을 만드세요.
+          </div>
+
+          <div id="nodeDetail" hidden>
+            <section class="editor-card">
+              <div class="section-head">
+                <h3 id="nodeTitle">노드</h3>
+                <span id="selectedNodeId" class="mini-text"></span>
+              </div>
+              <form id="editNodeForm" class="stack-form">
+                <label class="field"><span>제목</span><input id="editTitleInput" type="text" /></label>
+                <label class="field"><span>설명</span><input id="editDescriptionInput" type="text" /></label>
+                <div class="field-grid">
+                  <label class="field"><span>위도</span><input id="editLatInput" type="number" step="any" /></label>
+                  <label class="field"><span>경도</span><input id="editLngInput" type="number" step="any" /></label>
+                </div>
+                <div class="field-grid">
+                  <label class="field"><span>방향 힌트</span><input id="editHeadingInput" type="number" step="any" /></label>
+                  <label class="field"><span>태그</span><input id="editTagsInput" type="text" /></label>
+                </div>
+                <div class="actions">
+                  <button id="saveNodeButton" type="submit">노드 저장</button>
+                  <button id="recommendRepButton" type="button">대표뷰 자동 추천 적용</button>
+                </div>
+              </form>
+              <p id="editNodeStatus" class="status-line">선택 노드 대기</p>
+            </section>
+
+            <section class="preview-card editor-card">
+              <p id="nodeDescription" class="description"></p>
+              <div id="tagList" class="tag-list"></div>
+              <div class="preview-box"><img id="repImage" alt="대표 파노라마 미리보기" /></div>
+              <dl class="meta-list">
+                <div><dt>대표뷰 ID</dt><dd id="repId"></dd></div>
+                <div><dt>방향</dt><dd id="repHeading"></dd></div>
+                <div><dt>점수</dt><dd id="repScore"></dd></div>
+              </dl>
+            </section>
+
+            <section class="editor-card">
+              <h3>새 파노라마 기여 업로드</h3>
+              <form id="uploadForm" class="stack-form">
+                <label class="field">
+                  <span>이미지 파일</span>
+                  <input id="imageInput" name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+                </label>
+                <div class="field-grid">
+                  <label class="field"><span>위도</span><input id="latInput" name="lat" type="number" step="any" required /></label>
+                  <label class="field"><span>경도</span><input id="lngInput" name="lng" type="number" step="any" required /></label>
+                </div>
+                <div class="field-grid">
+                  <label class="field"><span>방향 (heading)</span><input id="headingInput" name="heading" type="number" step="any" /></label>
+                  <label class="field"><span>품질 점수</span><input id="qualityScoreInput" name="qualityScore" type="number" min="0" max="1" step="0.01" value="0.75" /></label>
+                </div>
+                <label class="field">
+                  <span>품질 태그 (쉼표 구분)</span>
+                  <input id="qualityTagsInput" name="qualityTags" type="text" placeholder="clear, handheld, manual-heading" />
+                </label>
+                <div class="actions">
+                  <button id="submitUploadButton" type="submit">업로드</button>
+                  <button id="generateSummaryButton" type="button">AI 요약 생성</button>
+                  <button id="suggestTagsButton" type="button">AI 태그 추천</button>
+                  <button id="findDuplicatesButton" type="button">AI 중복 후보 찾기</button>
+                </div>
+              </form>
+              <p id="uploadStatus" class="status-line">업로드 대기</p>
+            </section>
+
+            <section class="editor-card">
+              <h3>AI 요약 제안</h3>
+              <div id="summarySuggestionBox" class="summary-box">아직 생성된 요약 제안이 없습니다.</div>
+              <div id="summaryDiffBox" class="diff-box" hidden>
+                <div class="diff-column">
+                  <span class="diff-label">현재 설명</span>
+                  <pre id="summaryCurrentText" class="diff-text"></pre>
+                </div>
+                <div class="diff-column">
+                  <span class="diff-label">적용 후 설명</span>
+                  <pre id="summaryProposedText" class="diff-text"></pre>
+                </div>
+              </div>
+              <div class="actions">
+                <button id="applySummaryButton" type="button" class="secondary">요약 적용 및 저장</button>
+              </div>
+              <p id="summaryStatus" class="status-line">대기</p>
+            </section>
+
+            <section class="editor-card">
+              <h3>AI 태그 제안</h3>
+              <div id="tagSuggestionBox" class="summary-box">아직 생성된 태그 제안이 없습니다.</div>
+              <div id="tagDiffBox" class="diff-box" hidden>
+                <div class="diff-column">
+                  <span class="diff-label">현재 태그</span>
+                  <pre id="tagCurrentText" class="diff-text"></pre>
+                </div>
+                <div class="diff-column">
+                  <span class="diff-label">적용 후 태그</span>
+                  <pre id="tagProposedText" class="diff-text"></pre>
+                </div>
+              </div>
+              <div class="actions">
+                <button id="applyTagsButton" type="button" class="secondary">태그 적용 및 저장</button>
+              </div>
+              <p id="tagSuggestionStatus" class="status-line">대기</p>
+            </section>
+
+            <section class="editor-card">
+              <h3>AI 중복 후보</h3>
+              <div id="duplicateSuggestionBox" class="summary-box">아직 생성된 중복 후보 제안이 없습니다.</div>
+              <p id="duplicateSuggestionStatus" class="status-line">대기</p>
+            </section>
+
+            <section class="editor-card">
+              <h3>병합 제안</h3>
+              <div id="mergeProposalBox" class="summary-box">아직 준비된 병합 제안이 없습니다.</div>
+              <div class="actions">
+                <button id="saveMergeProposalButton" type="button" class="secondary">제안 저장</button>
+                <button id="copyMergeProposalButton" type="button" class="secondary">제안 복사</button>
+              </div>
+              <p id="mergeProposalStatus" class="status-line">대기</p>
+            </section>
+
+            <section class="editor-card">
+              <h3>연결 경로</h3>
+              <ul id="edgeList" class="simple-list"></ul>
+            </section>
+
+            <section class="editor-card">
+              <h3>기여 목록 / 대표뷰 관리</h3>
+              <div id="contributionList" class="contribution-list"></div>
+            </section>
+          </div>
+
+          <section class="editor-card">
+            <div class="section-head">
+              <h3>관리자 Merge 패널</h3>
+              <button id="reloadAdminButton" type="button" class="secondary">제안 목록 새로고침</button>
+            </div>
+            <label class="field">
+              <span>관리자 Merge 토큰</span>
+              <input id="adminMergeTokenInput" type="password" placeholder="execute 시에만 사용합니다" />
+            </label>
+
+            <div class="admin-grid">
+              <div class="admin-column">
+                <h4>제안 목록</h4>
+                <div id="adminProposalList" class="proposal-list"></div>
+              </div>
+              <div class="admin-column">
+                <h4>제안 상세</h4>
+                <pre id="adminProposalDetail" class="summary-box">제안을 선택하세요.</pre>
+              </div>
+            </div>
+
+            <div class="actions">
+              <button id="adminPreviewButton" type="button" class="secondary">Preview 다시 실행</button>
+              <button id="adminExecuteButton" type="button">Execute</button>
+            </div>
+
+            <div id="adminExecuteConfirmBox" class="confirm-box" hidden>
+              <strong>최종 확인</strong>
+              <ul id="adminExecuteChecklist" class="simple-list"></ul>
+              <label class="checkbox-row">
+                <input id="adminExecuteConfirmCheckbox" type="checkbox" />
+                <span>위 preview 내용을 확인했고 source/target을 다시 검토했습니다.</span>
+              </label>
+            </div>
+
+            <pre id="adminPreviewBox" class="summary-box">preview 결과가 아직 없습니다.</pre>
+            <p id="adminMergeStatus" class="status-line">대기</p>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <script src="/vendor/maplibre-gl/dist/maplibre-gl.js"></script>
+    <script>
+      window.__WTV_BOOTSTRAP_STATE = {
+        moduleStarted: false,
+        appReady: false,
+      };
+
+      window.setTimeout(() => {
+        const state = window.__WTV_BOOTSTRAP_STATE;
+        if (state?.appReady) return;
+        const banner = document.getElementById("bootstrapWarningBanner");
+        if (!banner) return;
+        banner.hidden = false;
+        if (!state?.moduleStarted) {
+          banner.textContent =
+            "프론트 앱 모듈이 실행되지 않았습니다.\n" +
+            "모바일 브라우저가 /app.js 또는 /vendor/maplibre-gl/dist/maplibre-gl.js 를 실행하지 못했을 가능성이 큽니다.\n" +
+            "아래 주소가 모바일에서 열리는지 확인하세요:\n" +
+            "1) /app.js\n" +
+            "2) /vendor/maplibre-gl/dist/maplibre-gl.js";
+          return;
+        }
+        banner.textContent =
+          "프론트 앱 모듈은 시작됐지만 초기화 완료 신호가 오지 않았습니다.\n" +
+          "네트워크 지연 또는 초기 렌더링 문제일 수 있습니다.";
+      }, 3000);
+    </script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

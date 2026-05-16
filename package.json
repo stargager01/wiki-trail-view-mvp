@@ -1,0 +1,18 @@
+{
+  "name": "wiki-trail-view-mvp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node ./src/server.mjs",
+    "check": "node --check ./src/server.mjs && node --check ./src/lib/codex_adapter.mjs && node --check ./src/lib/db.mjs && node --check ./src/lib/repositories.mjs && node --check ./src/lib/uploads.mjs && node --check ./src/lib/llm/adapter.mjs && node --check ./src/lib/llm/providers/openai_compatible.mjs && node --check ./src/lib/llm/jobs/generate_summary.mjs && node --check ./src/lib/llm/jobs/suggest_tags.mjs && node --check ./src/lib/llm/jobs/find_duplicates.mjs && node --check ./src/agent_runtime/constants.mjs && node --check ./src/agent_runtime/sql_validator.mjs && node --check ./src/agent_runtime/file_guard.mjs && node --check ./src/agent_runtime/tools/read_file.mjs && node --check ./src/agent_runtime/tools/write_file.mjs && node --check ./src/agent_runtime/tools/query_database.mjs && node --check ./src/agent_runtime/tools/propose_merge.mjs && node --check ./src/agent_runtime/dispatcher.mjs && node --check ./src/agent_runtime/index.mjs && node --check ./src/scripts/migrate.mjs && node --check ./src/scripts/seed.mjs && node --check ./public/app.js",
+    "db:migrate": "node ./src/scripts/migrate.mjs",
+    "db:seed": "node ./src/scripts/seed.mjs"
+  },
+  "dependencies": {
+    "busboy": "^1.6.0",
+    "maplibre-gl": "^5.24.0",
+    "pg": "^8.20.0",
+    "sharp": "^0.34.5"
+  }
+}
